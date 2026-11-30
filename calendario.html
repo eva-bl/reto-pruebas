@@ -122,6 +122,11 @@
   .countdown { font-size: 14px; color: var(--ink-soft); }
   .countdown b { font-family: var(--mono); color: var(--ink); font-weight: 600; }
   .tree svg { width: 100%; height: auto; display: block; }
+  .tree .bola { cursor: pointer; outline: none; }
+  .tree .bola:hover > circle:first-of-type, .tree .bola:focus-visible > circle:first-of-type { stroke: #2F455C; stroke-width: 3; }
+  .tree .bola:focus-visible { filter: drop-shadow(0 0 3px #22909D); }
+  .tree .bola .halo-bola { transition: opacity .2s; }
+  .tree .bola:hover .halo-bola { opacity: .5; }
   #compartirGeneral .compartir { border-top: 0; padding-top: 0; margin-top: 18px; text-align: center; }
   #compartirGeneral .compartir p { text-align: center; }
   #compartirGeneral .redes { justify-content: center; }
@@ -406,7 +411,7 @@
       </div>
     </div>
     <div class="col-arbol">
-      <div class="tree" id="tree" aria-hidden="true"></div>
+      <div class="tree" id="tree"></div>
       <div id="compartirGeneral"></div>
     </div>
   </div>
@@ -495,16 +500,21 @@
     <div class="input-box">
       <div class="input-bar">
         <span>Tu entrada</span>
-        <span><button class="btn-sm" id="btnCopy">Copiar</button><button class="btn-sm" id="btnDown">Descargar .txt</button><button class="btn-sm" id="btnDownCsv">Descargar .csv</button></span>
+        <span><button class="btn-sm" id="btnCopy">Copiar</button><button class="btn-sm" id="btnDown">Descargar .txt</button><button class="btn-sm" id="btnDownCsv" title="Para abrirla en Excel u otra hoja de cálculo. Para programar, mejor el .txt">Descargar .csv (Excel)</button></span>
       </div>
       <pre id="dlgInput" tabindex="0" role="region" aria-label="Tu entrada"></pre>
     </div>
     <form id="form" autocomplete="on">
       <div id="identity">
         <div class="row2">
-          <label>Alias público (sale en el ranking)<input type="text" id="fAlias" maxlength="30" required></label>
-          <label>Email (no se publica)<input type="email" id="fEmail" required></label>
+          <label>Nombre<input type="text" id="fNombre" maxlength="80" autocomplete="given-name" required></label>
+          <label>Apellidos<input type="text" id="fApellidos" maxlength="120" autocomplete="family-name" required></label>
         </div>
+        <div class="row2" style="margin-top:12px">
+          <label>Alias (sale en el ranking)<input type="text" id="fAlias" maxlength="30" autocomplete="nickname" required></label>
+          <label>Email<input type="email" id="fEmail" autocomplete="email" required></label>
+        </div>
+        <p class="who" style="margin:8px 0 0">Solo se publica tu alias. Tu nombre, tus apellidos y tu email únicamente los ve la organización, para gestionar el concurso y contactar contigo si ganas.</p>
         <label class="check" style="margin-top:12px"><input type="checkbox" id="fConsent" required><span>He leído y acepto las <a href="bases.html" class="legalLink">Bases Legales</a> y la <a href="privacidad.html" class="legalLink">Política de Privacidad</a>.</span></label>
         <label class="check" style="margin-top:8px"><input type="checkbox" id="fNews"><span id="fNewsTxt">Acepto recibir comunicaciones comerciales e informativas del grupo We Are Next según lo especificado en las <a href="bases.html" class="legalLink">Bases Legales</a> y la <a href="privacidad.html" class="legalLink">Política de Privacidad</a> (opcional).</span></label>
         <p class="who" style="margin:10px 0 0">¿Ya participas desde otro dispositivo? <button type="button" class="linkbtn" data-recuperar>Recupera tu progreso</button></p>
@@ -832,33 +842,66 @@ function pintarArbol() {
   const ultima = top + (filas.length - 1) * gapY;
   const silueta = `<path d="M${W / 2} ${top - 70} L${W / 2 + 220} ${ultima + 34} L${W / 2 - 220} ${ultima + 34} Z" fill="#E4F1F1"/>`;
   const hechos = resueltos();
+  const pistas = pistasVisibles();
   const estadoDe = d => { const r = RETOS.find(x => x.dia === d); return r ? r.estado : 'pendiente'; };
+  // Una bola se puede pinchar si tiene pista o si su reto se puede hacer
+  const accion = d => {
+    if (pistas[d]) return { tipo: 'pista', texto: 'ver la pista de la persona sospechosa nº ' + d };
+    const est = estadoDe(d), r = RETOS.find(x => x.dia === d);
+    if ((est === 'abierto' || est === 'atrasado') && r && r.enunciado) return { tipo: 'reto', texto: 'abrir el reto ' + d };
+    return null;
+  };
+  const pinchable = (d, contenido, extra) => {
+    const a = accion(d);
+    return a ? `<g class="bola ${extra || ''}" data-dia="${d}" role="button" tabindex="0" aria-label="Día ${d}: ${a.texto}">${contenido}</g>` : `<g class="${extra || ''}">${contenido}</g>`;
+  };
   const bolas = nodos.map(p => {
     const c = PALETA[(p.dia * 3) % PALETA.length];
     const est = estadoDe(p.dia);
     const titulo = `Día ${p.dia}`;
     if (hechos.includes(p.dia)) {
-      return `<g class="node" style="animation-delay:${(p.dia * 0.37) % 2.8}s"><title>${titulo}: resuelto</title><circle cx="${p.x}" cy="${p.y}" r="21" fill="${c}" opacity=".25"/><circle cx="${p.x}" cy="${p.y}" r="14" fill="${c}"/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Poppins, sans-serif">${p.dia}</text></g>`;
+      const pista = pistas[p.dia];
+      const foto = pista && pista.foto ? pista.foto : '';
+      const cara = foto
+        ? `<clipPath id="cara${p.dia}"><circle cx="${p.x}" cy="${p.y}" r="16"/></clipPath><image href="${esc(foto)}" x="${p.x - 16}" y="${p.y - 16}" width="32" height="32" preserveAspectRatio="xMidYMid slice" clip-path="url(#cara${p.dia})"/><circle cx="${p.x}" cy="${p.y}" r="16" fill="none" stroke="${c}" stroke-width="3"/>`
+        : `<circle cx="${p.x}" cy="${p.y}" r="14" fill="${c}"/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Poppins, sans-serif">${p.dia}</text>`;
+      return pinchable(p.dia, `<title>${titulo}: ${pista ? esc(pista.persona) : 'resuelto'}</title><circle cx="${p.x}" cy="${p.y}" r="22" fill="${c}" opacity=".25" class="halo-bola"/>${cara}`, 'node" style="animation-delay:' + ((p.dia * 0.37) % 2.8) + 's');
     }
     const abierto = est === 'abierto';
-    return `<g><title>${titulo}${abierto ? ': hoy' : est === 'atrasado' ? ': sin hacer' : est === 'cerrado' ? ': cerrado' : ''}</title><circle cx="${p.x}" cy="${p.y}" r="14" fill="#fff" stroke="${abierto ? '#F2A900' : c}" stroke-width="${abierto ? 3 : 2}" ${est === 'pendiente' ? 'stroke-dasharray="3 3" opacity=".7"' : ''}/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="${abierto ? '#8A5A00' : '#8A9BA5'}" font-family="Poppins, sans-serif">${p.dia}</text></g>`;
+    return pinchable(p.dia, `<title>${titulo}${abierto ? ': hoy' : est === 'atrasado' ? ': sin hacer' : est === 'cerrado' ? ': cerrado' : ''}</title><circle cx="${p.x}" cy="${p.y}" r="14" fill="#fff" stroke="${abierto ? '#F2A900' : c}" stroke-width="${abierto ? 3 : 2}" ${est === 'pendiente' ? 'stroke-dasharray="3 3" opacity=".7"' : ''}/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="${abierto ? '#8A5A00' : '#8A9BA5'}" font-family="Poppins, sans-serif">${p.dia}</text>`);
   }).join('');
   // La estrella es el día 24: se enciende al resolver el último reto
   const e24 = estadoDe(24), hecha = hechos.includes(24), ey = top - 50;
   const forma = 'M0-16 4.7-6.5 15.2-5 7.6 2.5 9.4 13 0 8 -9.4 13 -7.6 2.5 -15.2-5 -4.7-6.5Z';
-  const estrella = hecha
+  const estrella24 = hecha
     ? `<g><title>Día 24: resuelto</title><circle class="glow" cx="${W / 2}" cy="${ey}" r="30" fill="#F2A900" opacity=".22"/><g transform="translate(${W / 2} ${ey}) scale(1.5)"><path d="${forma}" fill="#F2A900"/></g><text x="${W / 2}" y="${ey + 5}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Poppins, sans-serif">24</text></g>`
     : `<g><title>Día 24${e24 === 'abierto' ? ': abierto' : ''}</title><g transform="translate(${W / 2} ${ey}) scale(1.5)"><path d="${forma}" fill="#fff" stroke="#F2A900" stroke-width="${e24 === 'abierto' ? 2 : 1.3}" ${e24 === 'pendiente' ? 'stroke-dasharray="2.5 2"' : ''} stroke-linejoin="round"/></g><text x="${W / 2}" y="${ey + 5}" text-anchor="middle" font-size="11" font-weight="600" fill="${e24 === 'abierto' ? '#8A5A00' : '#B08A2E'}" font-family="Poppins, sans-serif">24</text></g>`;
+  const estrella = accion(24) ? `<g class="bola" data-dia="24" role="button" tabindex="0" aria-label="Día 24: ${accion(24).texto}">${estrella24}</g>` : estrella24;
   const base = top + (filas.length - 1) * gapY;
-  $('#tree').innerHTML = `<svg viewBox="0 0 ${W} ${base + 80}" role="img" aria-label="Árbol con una bola por reto: ${hechos.length} de 24 encendidas">
+  $('#tree').innerHTML = `<svg viewBox="0 0 ${W} ${base + 80}" role="group" aria-label="Árbol con una bola por reto: ${hechos.length} de 24 encendidas. Pincha una bola para abrir su reto o su pista">
     ${silueta}
     <g stroke="#9DB8BF" stroke-width="1.6">${lineas}</g>
     ${bolas}
     <rect x="${W / 2 - 18}" y="${base + 26}" width="36" height="36" rx="7" fill="#2F455C"/>
     ${estrella}
   </svg>
-  <p class="tree-cap">${hechos.length ? `Has encendido ${hechos.length} de 24 bolas` : 'Cada bola es un reto. Resuélvelos para encender el árbol'}</p>`;
+  <p class="tree-cap">${hechos.length ? `Has encendido ${hechos.length} de 24 bolas. Pincha en una para ver su pista` : 'Cada bola es un reto. Pincha en la de hoy para abrirlo'}</p>`;
 }
+
+// Las bolas del árbol abren su reto o su pista (con ratón, dedo o teclado)
+function pincharBola(e) {
+  const g = e.target.closest && e.target.closest('.bola');
+  if (!g) return;
+  if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  const dia = Number(g.dataset.dia);
+  const pista = pistasVisibles()[dia];
+  if (pista) { verPista(pista); return; }
+  const r = RETOS.find(x => x.dia === dia);
+  if (r && (r.estado === 'abierto' || r.estado === 'atrasado') && r.enunciado) abrirReto(r);
+}
+$('#tree').addEventListener('click', pincharBola);
+$('#tree').addEventListener('keydown', pincharBola);
 
 /* ---------- Estado ---------- */
 let RETOS = [];
@@ -1251,10 +1294,14 @@ function filaRanking(p, i) {
       <td class="col-dots"><span class="dots" role="img" aria-label="${(p.dias || []).length ? 'Días resueltos: ' + (p.dias || []).slice().sort((a, b) => a - b).join(', ') : 'Ningún día resuelto'}">${Array.from({ length: 24 }, (_, d) => `<i class="${(p.dias || []).includes(d + 1) ? 'on' : ''}"></i>`).join('')}</span></td>
     </tr>`;
 }
+// De momento solo se enseñan las 5 primeras posiciones. Para volver a mostrar el ranking completo
+// (botón "Ver ranking completo" y número total de participantes), cambia esto a true.
+const RANKING_COMPLETO = false;
 function textoPosicion() {
   const i = RANKING.findIndex(soyYo);
-  if (i >= 0) return `Vas en la posición <b>${i + 1}</b> de ${RANKING.length} ${RANKING.length === 1 ? 'persona' : 'personas'}.`;
-  return perfil() ? 'Todavía no apareces: resuelve tu primer reto para entrar en el ranking.' : `${RANKING.length} ${RANKING.length === 1 ? 'persona participa' : 'personas participan'}.`;
+  if (i >= 0) return RANKING_COMPLETO ? `Vas en la posición <b>${i + 1}</b> de ${RANKING.length} ${RANKING.length === 1 ? 'persona' : 'personas'}.` : `Vas en la posición <b>${i + 1}</b>.`;
+  if (perfil()) return 'Todavía no apareces: resuelve tu primer reto para entrar en el ranking.';
+  return RANKING_COMPLETO ? `${RANKING.length} ${RANKING.length === 1 ? 'persona participa' : 'personas participan'}.` : '';
 }
 function dibujarRanking(data) {
   RANKING = data.ranking || [];
@@ -1269,7 +1316,7 @@ function dibujarRanking(data) {
   if (yo >= 5) filas += `<tr class="salto"><td colspan="8">...</td></tr>` + filaRanking(RANKING[yo], yo);
   $('#rankWrap').innerHTML = `<table>${CABECERA_RANKING}<tbody>${filas}</tbody></table>`;
   $('#miPosicion').innerHTML = textoPosicion();
-  $('#btnRankAll').hidden = RANKING.length <= 5;
+  $('#btnRankAll').hidden = !RANKING_COMPLETO || RANKING.length <= 5;
 }
 function abrirRankingCompleto() {
   $('#rankAll').innerHTML = `<table>${CABECERA_RANKING}<tbody>${RANKING.map(filaRanking).join('')}</tbody></table>`;
@@ -1286,7 +1333,7 @@ $('#dlgRank').addEventListener('click', e => { if (e.target.id === 'dlgRank') $(
 function pintarIdentidad() {
   const p = perfil();
   $('#identity').hidden = !!p;
-  ['#fAlias', '#fEmail', '#fConsent'].forEach(s => $(s).required = !p);
+  ['#fNombre', '#fApellidos', '#fAlias', '#fEmail', '#fConsent'].forEach(s => $(s).required = !p);
   const who = $('#who');
   if (p) {
     who.hidden = false;
@@ -1465,11 +1512,14 @@ $('#btnCopy').onclick = async () => {
   if (ENTRADAS[ACTUAL.dia] === undefined) return;
   try { await navigator.clipboard.writeText(ENTRADAS[ACTUAL.dia]); $('#btnCopy').textContent = 'Copiado'; setTimeout(() => $('#btnCopy').textContent = 'Copiar', 1500); } catch (e) {}
 };
-// La entrada se descarga tal cual: el .csv tiene el mismo contenido que el .txt, una fila por línea
+// La entrada se descarga tal cual: el .csv tiene el mismo contenido que el .txt, una fila por línea.
+// El .csv lleva al principio la marca UTF-8 (BOM) para que Excel muestre bien las tildes;
+// el .txt no la lleva, para que los programas lean la entrada sin ningún carácter extra.
 function descargarEntrada(ext, tipo) {
   if (ENTRADAS[ACTUAL.dia] === undefined) return;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([ENTRADAS[ACTUAL.dia]], { type: tipo }));
+  const contenido = ext === 'csv' ? '\ufeff' + ENTRADAS[ACTUAL.dia] : ENTRADAS[ACTUAL.dia];
+  a.href = URL.createObjectURL(new Blob([contenido], { type: tipo }));
   a.download = `dia-${ACTUAL.dia}.${ext}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1531,7 +1581,7 @@ $('#form').addEventListener('submit', async e => {
     const datos = { dia: ACTUAL.dia, respuesta: $('#fAnswer').value, codigo: $('#fCode').value, ejecucion: $('#fRun').value.trim() };
     store.set('ejecucion', datos.ejecucion);
     if (p && p.clave) datos.clave = p.clave;
-    else Object.assign(datos, { alias: $('#fAlias').value.trim(), email: $('#fEmail').value.trim(), consentimiento: $('#fConsent').checked, newsletter: $('#fNews').checked });
+    else Object.assign(datos, { nombre: $('#fNombre').value.trim(), apellidos: $('#fApellidos').value.trim(), alias: $('#fAlias').value.trim(), email: $('#fEmail').value.trim(), consentimiento: $('#fConsent').checked, newsletter: $('#fNews').checked });
     const res = await apiEnviar(datos);
     if (!res.ok) {
       msg.className = 'msg ko';
