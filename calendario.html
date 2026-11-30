@@ -248,7 +248,9 @@
   .enunciado code { font-family: var(--mono); background: var(--paper); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; font-size: .88em; }
   .input-box { margin: 18px 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .input-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--paper); font-size: 13px; color: var(--ink-soft); font-weight: 500; }
-  .input-bar button { margin-left: 6px; }
+  .input-bar { flex-wrap: wrap; gap: 6px; }
+  .input-bar > span:last-child { display: flex; flex-wrap: wrap; gap: 6px; }
+  .input-bar button { margin-left: 0; }
   pre { margin: 0; padding: 14px; font-family: var(--mono); font-size: 13px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: #FBFCFC; color: var(--ink); }
   form { display: grid; gap: 12px; margin-top: 8px; }
   label { font-size: 14px; color: var(--ink-soft); font-weight: 500; display: grid; gap: 6px; }
@@ -493,7 +495,7 @@
     <div class="input-box">
       <div class="input-bar">
         <span>Tu entrada</span>
-        <span><button class="btn-sm" id="btnCopy">Copiar</button><button class="btn-sm" id="btnDown">Descargar .txt</button></span>
+        <span><button class="btn-sm" id="btnCopy">Copiar</button><button class="btn-sm" id="btnDown">Descargar .txt</button><button class="btn-sm" id="btnDownCsv">Descargar .csv</button></span>
       </div>
       <pre id="dlgInput" tabindex="0" role="region" aria-label="Tu entrada"></pre>
     </div>
@@ -1463,14 +1465,17 @@ $('#btnCopy').onclick = async () => {
   if (ENTRADAS[ACTUAL.dia] === undefined) return;
   try { await navigator.clipboard.writeText(ENTRADAS[ACTUAL.dia]); $('#btnCopy').textContent = 'Copiado'; setTimeout(() => $('#btnCopy').textContent = 'Copiar', 1500); } catch (e) {}
 };
-$('#btnDown').onclick = () => {
+// La entrada se descarga tal cual: el .csv tiene el mismo contenido que el .txt, una fila por línea
+function descargarEntrada(ext, tipo) {
   if (ENTRADAS[ACTUAL.dia] === undefined) return;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([ENTRADAS[ACTUAL.dia]], { type: 'text/plain' }));
-  a.download = `dia-${ACTUAL.dia}.txt`;
+  a.href = URL.createObjectURL(new Blob([ENTRADAS[ACTUAL.dia]], { type: tipo }));
+  a.download = `dia-${ACTUAL.dia}.${ext}`;
   a.click();
-  URL.revokeObjectURL(a.href);
-};
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#btnDown').onclick = () => descargarEntrada('txt', 'text/plain;charset=utf-8');
+$('#btnDownCsv').onclick = () => descargarEntrada('csv', 'text/csv;charset=utf-8');
 
 // El archivo se lee como texto en el navegador: no se sube ningún archivo, solo su contenido
 $('#fFile').addEventListener('change', () => {
